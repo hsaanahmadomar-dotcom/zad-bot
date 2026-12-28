@@ -1,10 +1,8 @@
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
 const pino = require('pino');
-const qrcode = require('qrcode-terminal');
-const fs = require('fs');
 
 async function start() {
-    const { state, saveCreds } = await useMultiFileAuthState('auth2');
+    const { state, saveCreds } = await useMultiFileAuthState('auth3');
 
     const sock = makeWASocket({
         auth: state,
@@ -13,13 +11,22 @@ async function start() {
 
     sock.ev.on('creds.update', saveCreds);
 
+    if (!sock.authState.creds.registered) {
+        setTimeout(async () => {
+            try {
+                const code = await sock.requestPairingCode('963933254702');
+                console.log('=== YOUR PAIRING CODE ===');
+                console.log(code);
+                console.log('=== YOUR PAIRING CODE ===');
+                console.log('Go to WhatsApp > Linked Devices > Link with phone number, and enter this code');
+            } catch (e) {
+                console.log('Pairing error:', e.message);
+            }
+        }, 3000);
+    }
+
     sock.ev.on('connection.update', (update) => {
-        const { connection, lastDisconnect, qr } = update;
-        if (qr) {
-            console.log('=== SCAN THIS QR ===');
-            qrcode.generate(qr, { small: true });
-            console.log('=== SCAN THIS QR ===');
-        }
+        const { connection, lastDisconnect } = update;
         if (connection === 'close') {
             const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
             console.log('Connection closed, reconnecting:', shouldReconnect);
@@ -48,4 +55,4 @@ async function start() {
 }
 
 start();
-console.log('Bot starting... waiting for QR...');
+console.log('Bot starting... waiting for pairing code...');
