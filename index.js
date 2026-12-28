@@ -1,28 +1,51 @@
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason } = require('@whiskeysockets/baileys');
-const qrcode = require('qrcode-terminal');
 const pino = require('pino');
+const qrcode = require('qrcode-terminal');
+const fs = require('fs');
+
 async function start() {
-  const { state, saveCreds } = await useMultiFileAuthState('auth');
-  const sock = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), printQRInTerminal: true });
-  sock.ev.on('creds.update', saveCreds);
-  sock.ev.on('connection.update', (u) => {
-    const { connection, qr } = u;
-    if (qr) { console.log('--- SCAN THIS QR ---'); qrcode.generate(qr, { small: true }); }
-    if (connection === 'open') console.log('CONNECTED - البوت شغال');
-    if (connection === 'close') start();
-  });
-  sock.ev.on('messages.upsert', async ({ messages }) => {
-    const m = messages[0];
-    if (!m.message || m.key.fromMe) return;
-    const text = m.message.conversation || m.message.extendedTextMessage?.text || '';
-    const jid = m.key.remoteJid;
-    let reply = '';
-    if (text.includes('مرحبا') || text.includes('هاي') || text.toLowerCase().includes('hello')) reply = 'أهلاً فيك 👋 كيف فيني ساعدك؟ اكتب: 1 للأسعار، 2 للعنوان، 3 للتواصل';
-    else if (text.trim() === '1') reply = 'أسعارنا: حط هون أسعارك';
-    else if (text.trim() === '2') reply = 'عنواننا: حط هون عنوانك';
-    else if (text.trim() === '3') reply = 'للتواصل معنا مباشرة على هاد الرقم';
-    else reply = 'وصلتني رسالتك، رح نرد عليك بأسرع وقت. اكتب 1 للأسعار، 2 للعنوان';
-    await sock.sendMessage(jid, { text: reply });
-  });
+    const { state, saveCreds } = await useMultiFileAuthState('auth');
+
+    const sock = makeWASocket({
+        auth: state,
+        logger: pino({ level: 'silent' })
+    });
+
+    sock.ev.on('creds.update', saveCreds);
+
+    sock.ev.on('connection.update', (update) => {
+        const { connection, lastDisconnect, qr } = update;
+        if (qr) {
+            console.log('=== SCAN THIS QR ===');
+            qrcode.generate(qr, { small: true });
+            console.log('=== SCAN THIS QR ===');
+        }
+        if (connection === 'close') {
+            const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
+            console.log('Connection closed, reconnecting:', shouldReconnect);
+            if (shouldReconnect) start();
+        } else if (connection === 'open') {
+            console.log('✅ CONNECTED - Bot is online!');
+        }
+    });
+
+    sock.ev.on('messages.upsert', async (m) => {
+        try {
+            const msg = m.messages[0];
+            if (!msg.message || msg.key.fromMe) return;
+            const from = msg.key.remoteJid;
+            const text = msg.message.conversation || msg.message.extendedTextMessage?.text || '';
+            console.log('Message:', text, 'from:', from);
+
+            if (text.trim() === '!ping') {
+                await sock.sendMessage(from, { text: 'pong 🏓 البوت شغال!' });
+            }
+            if (text.trim() === '!زاد' || text.trim() === '!zad') {
+                await sock.sendMessage(from, { text: 'أهلا فيك بزاد 🌿 كيف بقدر ساعدك؟' });
+            }
+        } catch (e) { console.log('Error:', e.message); }
+    });
 }
+
 start();
+console.log('Bot starting... waiting for QR...');
