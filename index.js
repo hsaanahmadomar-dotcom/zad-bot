@@ -14,7 +14,7 @@ async function start() {
     if (!sock.authState.creds.registered) {
         setTimeout(async () => {
             try {
-                const code = await sock.requestPairingCode('963933254702');
+                const code = await sock.requestPairingCode('963985968570');
                 console.log('=== YOUR PAIRING CODE ===');
                 console.log(code);
                 console.log('=== YOUR PAIRING CODE ===');
